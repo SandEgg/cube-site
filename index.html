@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Image Cube</title>
+
+  <style>
+    :root {
+      /* 立方体の大きさ。スマホ画面に合わせて自動調整されます */
+      --cube-size: min(72vw, 72vh, 360px);
+      --half-size: calc(var(--cube-size) / 2);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #f3f3f3;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .scene {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      perspective: 1100px;
+      cursor: grab;
+    }
+
+    .scene:active {
+      cursor: grabbing;
+    }
+
+    .cube {
+      position: relative;
+      width: var(--cube-size);
+      height: var(--cube-size);
+      transform-style: preserve-3d;
+      transform: rotateX(-18deg) rotateY(28deg);
+      will-change: transform;
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border: 2px solid rgba(0, 0, 0, 0.25);
+      background: #d9d9d9;
+      backface-visibility: visible;
+    }
+
+    .face img {
+      width: 100%;
+      height: 100%;
+
+      /*
+        contain: 画像全体を表示
+        cover: 面いっぱいに表示し、はみ出した部分を切り抜く
+      */
+      object-fit: cover;
+
+      display: block;
+      pointer-events: none;
+      -webkit-user-drag: none;
+    }
+
+    .face-label {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-family: sans-serif;
+      font-size: clamp(24px, 8vw, 48px);
+      font-weight: bold;
+      color: #333;
+      background:
+        linear-gradient(45deg, #ececec 25%, transparent 25%),
+        linear-gradient(-45deg, #ececec 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #ececec 75%),
+        linear-gradient(-45deg, transparent 75%, #ececec 75%);
+      background-size: 28px 28px;
+      background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+    }
+
+    .face.has-image .face-label {
+      display: none;
+    }
+
+    .front {
+      transform: translateZ(var(--half-size));
+    }
+
+    .back {
+      transform: rotateY(180deg) translateZ(var(--half-size));
+    }
+
+    .right {
+      transform: rotateY(90deg) translateZ(var(--half-size));
+    }
+
+    .left {
+      transform: rotateY(-90deg) translateZ(var(--half-size));
+    }
+
+    .top {
+      transform: rotateX(90deg) translateZ(var(--half-size));
+    }
+
+    .bottom {
+      transform: rotateX(-90deg) translateZ(var(--half-size));
+    }
+  </style>
+</head>
+
+<body>
+  <main class="scene" id="scene" aria-label="スワイプで回転できる画像付き立方体">
+    <div class="cube" id="cube">
+      <div class="face front" data-face="front">
+        <img alt="正面" />
+        <div class="face-label">正面</div>
+      </div>
+
+      <div class="face back" data-face="back">
+        <img alt="背面" />
+        <div class="face-label">背面</div>
+      </div>
+
+      <div class="face right" data-face="right">
+        <img alt="右面" />
+        <div class="face-label">右面</div>
+      </div>
+
+      <div class="face left" data-face="left">
+        <img alt="左面" />
+        <div class="face-label">左面</div>
+      </div>
+
+      <div class="face top" data-face="top">
+        <img alt="上面" />
+        <div class="face-label">上面</div>
+      </div>
+
+      <div class="face bottom" data-face="bottom">
+        <img alt="下面" />
+        <div class="face-label">下面</div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /*
+      ==============================
+      画像の切り替えはここだけ変更
+      ==============================
+
+      HTMLと同じフォルダに画像を置く場合：
+      front: "front.jpg"
+
+      imagesフォルダに置く場合：
+      front: "images/front.jpg"
+
+      Web上の画像を使う場合：
+      front: "https://example.com/front.jpg"
+
+      空文字 "" にすると、その面は仮表示になります。
+    */
+    const faceImages = {
+      front:  "",
+      back:   "",
+      right:  "",
+      left:   "",
+      top:    "",
+      bottom: ""
+    };
+
+    document.querySelectorAll(".face").forEach((face) => {
+      const faceName = face.dataset.face;
+      const imagePath = faceImages[faceName];
+      const image = face.querySelector("img");
+
+      if (!imagePath) {
+        image.removeAttribute("src");
+        return;
+      }
+
+      image.addEventListener("load", () => {
+        face.classList.add("has-image");
+      });
+
+      image.addEventListener("error", () => {
+        face.classList.remove("has-image");
+        image.removeAttribute("src");
+      });
+
+      image.src = imagePath;
+    });
+
+    const scene = document.getElementById("scene");
+    const cube = document.getElementById("cube");
+
+    let rotationX = -18;
+    let rotationY = 28;
+
+    let previousX = 0;
+    let previousY = 0;
+    let dragging = false;
+
+    const rotationSpeed = 0.42;
+
+    function updateCube() {
+      cube.style.transform =
+        `rotateX(${rotationX}deg) rotateY(${rotationY}deg)`;
+    }
+
+    scene.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      previousX = event.clientX;
+      previousY = event.clientY;
+      scene.setPointerCapture(event.pointerId);
+    });
+
+    scene.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+
+      const deltaX = event.clientX - previousX;
+      const deltaY = event.clientY - previousY;
+
+      rotationY += deltaX * rotationSpeed;
+      rotationX -= deltaY * rotationSpeed;
+
+      previousX = event.clientX;
+      previousY = event.clientY;
+
+      updateCube();
+    });
+
+    function stopDragging(event) {
+      dragging = false;
+
+      if (scene.hasPointerCapture(event.pointerId)) {
+        scene.releasePointerCapture(event.pointerId);
+      }
+    }
+
+    scene.addEventListener("pointerup", stopDragging);
+    scene.addEventListener("pointercancel", stopDragging);
+
+    updateCube();
+  </script>
+</body>
+</html>
